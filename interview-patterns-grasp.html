@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>9 Патернів GRASP на C# — Розподіл обов'язків в ООП</title>
+    <!-- Connected external shared stylesheet -->
+    <link rel="stylesheet" href="interview.css">
+</head>
+<body>
+
+<div class="container">
+
+    <!-- Top navigation bar -->
+    <nav class="site-nav">
+        <a href="interview.html">Головне меню</a>
+        <a href="interview-solid.html">Принципи SOLID</a>
+        <a href="interview-patterns-gof.html">Патерни GoF</a>
+        <a href="interview-patterns-grasp.html" class="active">Патерни GRASP</a>
+    </nav>
+
+    <header>
+        <h1>9 Патернів GRASP на C#</h1>
+        <p style="color: var(--text-muted);">General Responsibility Assignment Software Patterns — фундаментальні принципи розподілу обов'язків між класами</p>
+    </header>
+
+    <!-- Table of contents -->
+    <nav class="toc-card" id="toc">
+        <h2>Швидка навігація по патернах GRASP</h2>
+        <ul class="toc-list" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem;">
+            <li><a href="#g1">1. Information Expert* (Інформаційний експерт)</a></li>
+            <li><a href="#g2">2. Creator (Творець)</a></li>
+            <li><a href="#g3">3. Controller (Контролер)</a></li>
+            <li><a href="#g4">4. Low Coupling (Низьке зачеплення)</a></li>
+            <li><a href="#g5">5. High Cohesion (Висока зв'язність)</a></li>
+            <li><a href="#g6">6. Polymorphism (Поліморфізм)</a></li>
+            <li><a href="#g7">7. Pure Fabrication* (Чиста вигадка)</a></li>
+            <li><a href="#g8">8. Indirection (Перенаправлення)</a></li>
+            <li><a href="#g9">9. Protected Variations* (Захист від змін)</a></li>
+        </ul>
+        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.75rem; margin-bottom: 0;">
+            * Ключові патерни містять детальний покроковий розбір та діаграми взаємодії.
+        </p>
+    </nav>
+
+    <!-- ======================================================== -->
+    <!-- GRASP 1: INFORMATION EXPERT                              -->
+    <!-- ======================================================== -->
+    <article class="pattern-card" id="g1">
+        <div class="pattern-header">
+            <div>
+                <h3 class="pattern-title">1. Information Expert (Інформаційний експерт)*</h3>
+                <span class="badge badge-arch">GRASP • Базовий принцип</span>
+            </div>
+            <a href="#toc" class="top-link">↑ До змісту</a>
+        </div>
+
+        <h4>1. Проблема та суть</h4>
+        <blockquote>
+            <b>Питання:</b> Якому класу призначити новий обов'язок?<br/>
+            <b>Рішення:</b> Призначайте обов'язок тому класу, який <b>володіє всією необхідною інформацією</b> для його виконання.
+        </blockquote>
+        <p>Це базовий принцип об'єктно-орієнтованого дизайну: дані та поведінка, що працює з цими даними, повинні жити разом (боротьба з антипатерном <i>Anemic Domain Model</i> — «анемічною моделлю даних»).</p>
+
+        <h4>2. Порушення (Анемічна модель) vs Правильне рішення на C#</h4>
+        <div class="alert-bad">
+            <b>Антипатерн:</b> Зовнішній сервіс витягує списки позицій із замовлення і сам у циклі рахує загальну суму, розкриваючи інкапсуляцію сутності <code>Order</code>.
+        </div>
+
+        <pre><code>using System;
+using System.Collections.Generic;
+using System.Linq;
+
+// Product entity: knows its own price
+public class Product
+{
+    public string Name { get; }
+    public decimal Price { get; }
+
+    public Product(string name, decimal price)
+    {
+        Name = name;
+        Price = price;
+    }
+}
+
+// OrderItem: Information Expert for calculating line subtotal
+public class OrderItem
+{
+    public Product Product { get; }
+    public int Quantity { get; }
+
+    public OrderItem(Product product, int quantity)
+    {
+        Product = product;
+        Quantity = quantity;
+    }
+
+    // Responsibility belongs here because OrderItem holds both Product and Quantity
+    public decimal GetSubtotal() =&gt; Product.Price * Quantity;
+}
+
+// Order: Information Expert for calculating total order cost
+public class Order
+{
+    private readonly List&lt;OrderItem&gt; _items = new();
+
+    public void AddItem(Product product, int quantity) =&gt; _items.Add(new OrderItem(product, quantity));
+
+    // Order aggregates all items, so it delegates subtotal calculation to each item
+    public decimal CalculateTotal() =&gt; _items.Sum(item =&gt; item.GetSubtotal());
+}
+
+class Program
+{
+    static void Main()
+    {
+        var order = new Order();
+        order.AddItem(new Product("Laptop", 30000m), 1);
+        order.AddItem(new Product("Mouse", 1200m), 2);
+
+        Console.WriteLine($"Order Total: {order.CalculateTotal():C}");
+    }
+}
+
+/* Output:
+Order Total: 32 400,00 ₴
+*/
+</code></pre>
+
+        <div class="code-analysis">
+            <h5>🔍 Детальний розбір: як влаштований і працює цей код</h5>
+            <p>Уяви бухгалтера, який хоче дізнатися суму чеку. Замість того, щоб самому множити кількість кожного товару на ціну, він просить сам <b>чек (Order)</b> порахувати підсумок. А чек просить кожен <b>рядок чеку (OrderItem)</b> помножити ціну товару на кількість.</p>
+            <div class="diagram-box">Client ──► Order.CalculateTotal() (Expert for the whole order)
+               │ iterates items
+               ▼
+           OrderItem.GetSubtotal() (Expert for line quantity * price)
+               │ reads price
+               ▼
+           Product.Price (Expert for item price)</div>
+            <p>Кожен клас робить лише те, для чого має дані прямо під рукою. Якщо завтра з'явиться індивідуальна знижка на окремий рядок замовлення, зміниться лише <code>OrderItem.GetSubtotal()</code>.</p>
+        </div>
+
+        <div class="interview-box">
+            <h5>Питання на співбесіді:</h5>
+            <div class="qa-item">
+                <span class="qa-question">П: Коли не можна сліпо дотримуватися Information Expert?</span>
+                <p class="qa-answer">В: Коли це порушує Low Coupling та High Cohesion (принцип SRP). Наприклад, клас <code>Order</code> має всі дані про замовлення, але він НЕ повинен сам зберігати себе в SQL-базу даних чи генерувати PDF — для цього створюють окремі класи (Pure Fabrication: Repository або ReportPrinter).</p>
+            </div>
+        </div>
+    </article>
+
+    <!-- ======================================================== -->
+    <!-- GRASP 2: CREATOR                                         -->
+    <!-- ======================================================== -->
+    <article class="pattern-card" id="g2">
+        <div class="pattern-header">
+            <div>
+                <h3 class="pattern-title">2. Creator (Творець)</h3>
+                <span class="badge badge-creational">GRASP • Створення об'єктів</span>
+            </div>
+            <a href="#toc" class="top-link">↑ До змісту</a>
+        </div>
+
+        <h4>1. Проблема та суть</h4>
+        <blockquote>
+            <b>Питання:</b> Хто повинен відповідати за створення екземпляра класу <code>A</code>?<br/>
+            <b>Рішення:</b> Клас <code>B</code> повинен створювати екземпляри <code>A</code>, якщо виконується хоча б одна умова: <code>B</code> агрегує/містить <code>A</code>, <code>B</code> тісно використовує <code>A</code>, <code>B</code> записує стан <code>A</code> або має дані для ініціалізації <code>A</code>.
+        </blockquote>
+
+        <h4>2. Реалізація на C#</h4>
+        <pre><code>using System;
+using System.Collections.Generic;
+
+public class Message
+{
+    public string Text { get; }
+    public DateTime SentAt { get; }
+
+    public Message(string text)
+    {
+        Text = text;
+        SentAt = DateTime.UtcNow;
+    }
+}
+
+// ChatRoom aggregates and closely manages Message instances -> ChatRoom is the Creator
+public class ChatRoom
+{
+    private readonly List&lt;Message&gt; _messages = new();
+
+    // Instead of forcing clients to instantiate Message directly, ChatRoom creates and encapsulates it
+    public Message PostMessage(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            throw new ArgumentException("Message cannot be empty.", nameof(text));
+
+        var message = new Message(text);
+        _messages.Add(message);
+        return message;
+    }
+
+    public IReadOnlyList&lt;Message&gt; GetHistory() =&gt; _messages.AsReadOnly();
+}
+
+class Program
+{
+    static void Main()
+    {
+        var chat = new ChatRoom();
+        chat.PostMessage("Hello, GRASP!");
+        Console.WriteLine($"Messages in chat: {chat.GetHistory().Count}");
+    }
+}
+</code></pre>
+
+        <div class="interview-box">
+            <h5>Питання на співбесіді:</h5>
+            <div class="qa-item">
+                <span class="qa-question">П: Як Creator співвідноситься з патернами GoF Factory Method та DIP?</span>
+                <p class="qa-answer">В: GRASP Creator добре працює для простих сутностей та композицій (наприклад, корінь агрегату <code>Order</code> створює <code>OrderItem</code>). Якщо ж процес створення складний, залежить від конфігурації або вимагає поліморфізму — відповідальність делегують фабриці (Pure Fabrication + Factory Method / Abstract Factory).</p>
+            </div>
+        </div>
+    </article>
+
+    <!-- ======================================================== -->
+    <!-- GRASP 3: CONTROLLER                                      -->
+    <!-- ======================================================== -->
+    <article class="pattern-card" id="g3">
+        <div class="pattern-header">
+            <div>
+                <h3 class="pattern-title">3. Controller (Контролер)</h3>
+                <span class="badge badge-behavioral">GRASP • Координація</span>
+            </div>
+            <a href="#toc" class="top-link">↑ До змісту</a>
+        </div>
+
+        <h4>1. Проблема та суть</h4>
+        <blockquote>
+            <b>Питання:</b> Хто перший після шару UI (інтерфейсу чи HTTP-запиту) має обробляти системну подію?<br/>
+            <b>Рішення:</b> Окремий об'єкт-контролер (не пов'язаний із візуальним UI), який представляє систему загалом (Facade Controller) або конкретний сценарій використання (Use Case Controller).
+        </blockquote>
+        <p>Контролер <b>не виконує бізнес-логіку самостійно</b> — він лише валідує вхідні дані та координує виклики доменних об'єктів/сервісів.</p>
+
+        <h4>2. Реалізація на C#</h4>
+        <pre><code>using System;
+
+public interface IPaymentGateway
+{
+    bool Charge(decimal amount);
+}
+
+public class StripeGateway : IPaymentGateway
+{
+    public bool Charge(decimal amount) =&gt; true;
+}
+
+// Use-case Controller: coordinates the checkout flow without containing UI or low-level domain math
+public class CheckoutController
+{
+    private readonly IPaymentGateway _paymentGateway;
+
+    public CheckoutController(IPaymentGateway paymentGateway) =&gt; _paymentGateway = paymentGateway;
+
+    public string CompletePurchase(Order order)
+    {
+        decimal total = order.CalculateTotal();
+        if (total &lt;= 0)
+            return "400 Bad Request: Order is empty.";
+
+        bool paid = _paymentGateway.Charge(total);
+        return paid ? "200 OK: Order confirmed." : "402 Payment Failed.";
+    }
+}
+</code></pre>
+
+        <blockquote>
+            <b>У .NET:</b> Класичні <code>ControllerBase</code> в ASP.NET Core MVC або окремі MediatR Handler'и (Use Case Controller) — це пряме втілення GRASP Controller.
+        </blockquote>
+
+        <div class="interview-box">
+            <h5>Питання на співбесіді:</h5>
+            <div class="qa-item">
+                <span class="qa-question">П: Що таке «Bloated Controller» (роздутий контролер) і як цьому запобігти?</span>
+                <p class="qa-answer">В: Коли один Facade Controller бере на себе десятки різних непов'язаних операцій (користувачі, замовлення, звіти), порушуючи High Cohesion. Рішення: дробити на Use-Case контролери або перенести координацію сценарію в окремі сервіси / Command Handlers (CQRS).</p>
+            </div>
+        </div>
+    </article>
+
+    <!-- ======================================================== -->
+    <!-- GRASP 4: LOW COUPLING                                    -->
+    <!-- ======================================================== -->
+    <article class="pattern-card" id="g4">
+        <div class="pattern-header">
+            <div>
+                <h3 class="pattern-title">4. Low Coupling (Низьке зачеплення)</h3>
+                <span class="badge badge-structural">GRASP • Оціночний принцип</span>
+            </div>
+            <a href="#toc" class="top-link">↑ До змісту</a>
+        </div>
+
+        <h4>1. Проблема та суть</h4>
+        <blockquote>
+            <b>Питання:</b> Як зменшити вплив змін одного класу на інші класи та полегшити повторне використання коду?<br/>
+            <b>Рішення:</b> Розподіляти обов'язки так, щоб <b>залежності між класами залишалися мінімальними</b> та проходили через абстракції (інтерфейси).
+        </blockquote>
+
+        <h4>2. Порушення vs Рішення на C#</h4>
+        <div class="alert-bad">
+            <b>High Coupling (Погано):</b> Клас <code>ReportService</code> напряму знає про конкретний <code>SqlConnection</code>, <code>SmtpClient</code> та <code>FileLogger</code>. Заміна будь-якого компонента ламає сервіс.
+        </div>
+        <div class="alert-good">
+            <b>Low Coupling (Добре):</b> Залежності передаються через вузькі інтерфейси (поєднується з принципом DIP із SOLID).
+        </div>
+
+        <pre><code>using System;
+
+public interface IMessageSender
+{
+    void Send(string recipient, string body);
+}
+
+public class EmailSender : IMessageSender
+{
+    public void Send(string recipient, string body) =&gt; Console.WriteLine($"Email to {recipient}: {body}");
+}
+
+// Low Coupling: RegistrationService knows nothing about SMTP, SMS, or push SDKs
+public class RegistrationService
+{
+    private readonly IMessageSender _sender;
+
+    public RegistrationService(IMessageSender sender) =&gt; _sender = sender;
+
+    public void RegisterUser(string email)
+    {
+        // User registration logic here...
+        _sender.Send(email, "Welcome to our platform!");
+    }
+}
+</code></pre>
+
+        <div class="interview-box">
+            <h5>Питання на співбесіді:</h5>
+            <div class="qa-item">
+                <span class="qa-question">П: Чи може програма існувати з нульовим зачепленням (Zero Coupling)?</span>
+                <p class="qa-answer">В: Ні, інакше класи не зможуть взаємодіяти. Оцінювати треба не наявність зв'язків як таких, а залежність від <i>нестабільних деталей</i>. Зв'язок зі стабільними інтерфейсами бібліотек (.NET <code>string</code>, <code>ILogger</code>) є нормою, а зв'язок із конкретними зовнішніми класами без абстракцій — небезпечним.</p>
+            </div>
+        </div>
+    </article>
+
+    <!-- ======================================================== -->
+    <!-- GRASP 5: HIGH COHESION                                   -->
+    <!-- ======================================================== -->
+    <article class="pattern-card" id="g5">
+        <div class="pattern-header">
+            <div>
+                <h3 class="pattern-title">5. High Cohesion (Висока зв'язність)</h3>
+                <span class="badge badge-structural">GRASP • Оціночний принцип</span>
+            </div>
+            <a href="#toc" class="top-link">↑ До змісту</a>
+        </div>
+
+        <h4>1. Проблема та суть</h4>
+        <blockquote>
+            <b>Питання:</b> Як зберегти класи компактними, зрозумілими та легкими для підтримки?<br/>
+            <b>Рішення:</b> Обов'язки класу повинні бути <b>тісно сфокусованими та логічно пов'язаними</b> навколо однієї задачі. Якщо клас виконує багато різнорідної роботи — його зв'язність низька (Low Cohesion).
+        </blockquote>
+
+        <h4>2. Реалізація на C#</h4>
+        <pre><code>using System;
+
+// BAD (Low Cohesion): Class handles password hashing, DB queries, and email formatting together
+public class BadAuthHelper
+{
+    public string HashPassword(string pwd) =&gt; Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(pwd));
+    public void SaveUserToSql(string email, string hash) =&gt; Console.WriteLine("SQL INSERT...");
+    public string BuildWelcomeHtml(string name) =&gt; $"&lt;h1&gt;Hello, {name}&lt;/h1&gt;";
+}
+
+// GOOD (High Cohesion): Each class focuses strictly on one coherent responsibility
+public class PasswordHasher
+{
+    public string Hash(string password) =&gt; Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(password));
+    public bool Verify(string password, string hash) =&gt; Hash(password) == hash;
+}
+</code></pre>
+
+        <div class="note-box">
+            <b>Зв'язок із SOLID:</b> GRASP <i>High Cohesion</i> безпосередньо доповнює принцип <i>Single Responsibility (SRP)</i>: висока зв'язність усередині класів природно веде до низького зачеплення (Low Coupling) між ними.
+        </div>
+    </article>
+
+    <!-- ======================================================== -->
+    <!-- GRASP 6: POLYMORPHISM                                    -->
+    <!-- ======================================================== -->
+    <article class="pattern-card" id="g6">
+        <div class="pattern-header">
+            <div>
+                <h3 class="pattern-title">6. Polymorphism (Поліморфізм)</h3>
+                <span class="badge badge-behavioral">GRASP • Варіативна поведінка</span>
+            </div>
+            <a href="#toc" class="top-link">↑ До змісту</a>
+        </div>
+
+        <h4>1. Проблема та суть</h4>
+        <blockquote>
+            <b>Питання:</b> Як обробляти альтернативну поведінку залежно від типу без каскадів <code>if-else</code> чи <code>switch</code>?<br/>
+            <b>Рішення:</b> Використовувати <b>поліморфні операції</b> (інтерфейси або віртуальні методи) для типів, поведінка яких відрізняється.
+        </blockquote>
+
+        <h4>2. Реалізація на C#</h4>
+        <pre><code>using System;
+using System.Collections.Generic;
+
+public interface ITaxCalculator
+{
+    decimal CalculateTax(decimal income);
+}
+
+public class UkraineTaxCalculator : ITaxCalculator
+{
+    public decimal CalculateTax(decimal income) =&gt; income * 0.05m;
+}
+
+public class PolandTaxCalculator : ITaxCalculator
+{
+    public decimal CalculateTax(decimal income) =&gt; income * 0.12m;
+}
+
+public class PayrollProcessor
+{
+    // No switch(countryCode) needed! Works identically for any new country implementation
+    public void PrintNetSalary(decimal gross, ITaxCalculator taxCalculator)
+    {
+        decimal tax = taxCalculator.CalculateTax(gross);
+        Console.WriteLine($"Gross: {gross:C}, Tax: {tax:C}, Net: {gross - tax:C}");
+    }
+}
+
+class Program
+{
+    static void Main()
+    {
+        var processor = new PayrollProcessor();
+        var calculators = new List&lt;ITaxCalculator&gt; { new UkraineTaxCalculator(), new PolandTaxCalculator() };
+
+        foreach (var calc in calculators)
+        {
+            processor.PrintNetSalary(100000m, calc);
+        }
+    }
+}
+</code></pre>
+    </article>
+
+    <!-- ======================================================== -->
+    <!-- GRASP 7: PURE FABRICATION                                -->
+    <!-- ======================================================== -->
+    <article class="pattern-card" id="g7">
+        <div class="pattern-header">
+            <div>
+                <h3 class="pattern-title">7. Pure Fabrication (Чиста вигадка)*</h3>
+                <span class="badge badge-creational">GRASP • Сервісний клас</span>
+            </div>
+            <a href="#toc" class="top-link">↑ До змісту</a>
+        </div>
+
+        <h4>1. Проблема та суть</h4>
+        <blockquote>
+            <b>Питання:</b> Що робити, коли призначення обов'язку класу предметної області (за Information Expert) руйнує Low Coupling та High Cohesion?<br/>
+            <b>Рішення:</b> Придумати <b>штучний клас</b>, якого не існує в реальній предметній області (бізнесі), і перенести туди технічний обов'язок.
+        </blockquote>
+
+        <h4>2. Реалізація на C#</h4>
+        <pre><code>using System;
+
+public class Customer
+{
+    public int Id { get; set; }
+    public string FullName { get; set; }
+}
+
+// Pure Fabrication: "CustomerRepository" does not exist in real-world business terminology,
+// it is fabricated purely to keep SQL/persistence out of the Customer domain entity!
+public class CustomerRepository
+{
+    public void Save(Customer customer)
+    {
+        Console.WriteLine($"[DB] Persisting customer #{customer.Id} ({customer.FullName}) to PostgreSQL.");
+    }
+
+    public Customer FindById(int id) =&gt; new Customer { Id = id, FullName = "Olena Kovalenko" };
+}
+</code></pre>
+
+        <div class="code-analysis">
+            <h5>🔍 Детальний розбір: чому Pure Fabrication рятує архітектуру</h5>
+            <p>У реальному бізнесі існують <i>Клієнт</i>, <i>Замовлення</i>, <i>Товар</i>. Але там не існує таких понять, як <code>OrderRepository</code>, <code>JsonSerializer</code> чи <code>LogFileWriter</code>. Це суто технічні класи, вигадані програмістами.</p>
+            <div class="diagram-box">Customer (Доменна сутність: знає лише про клієнта)
+   ▲
+   │ використовується для збереження, але не знає про БД!
+CustomerRepository (Pure Fabrication: вигаданий технічний клас для SQL)</div>
+            <p><b>Приклади Pure Fabrication у GoF та .NET:</b> усі сервіси-адаптери, фасади, фабрики, репозиторії, кеш-менеджери, логери (<code>ILogger</code>).</p>
+        </div>
+    </article>
+
+    <!-- ======================================================== -->
+    <!-- GRASP 8: INDIRECTION                                     -->
+    <!-- ======================================================== -->
+    <article class="pattern-card" id="g8">
+        <div class="pattern-header">
+            <div>
+                <h3 class="pattern-title">8. Indirection (Перенаправлення / Посередництво)</h3>
+                <span class="badge badge-structural">GRASP • Розв'язування</span>
+            </div>
+            <a href="#toc" class="top-link">↑ До змісту</a>
+        </div>
+
+        <h4>1. Проблема та суть</h4>
+        <blockquote>
+            <b>Питання:</b> Як уникнути прямого жорсткого зв'язування між двома нестабільними компонентами?<br/>
+            <b>Рішення:</b> Поставити між ними <b>проміжний об'єкт-посередник</b>, який бере на себе трансляцію взаємодії.
+        </blockquote>
+        <p>Відомий афоризм Девіда Вілера: <i>«Будь-яку проблему в програмуванні можна вирішити додатковим рівнем перенаправлення (indirection)»</i>.</p>
+
+        <h4>2. Реалізація на C#</h4>
+        <pre><code>using System;
+
+// External third-party SDK (volatile, ugly API)
+public class ExternalSmsProviderSdk
+{
+    public void TransmitPacket(string phoneNumber, byte[] payload) =&gt; Console.WriteLine($"Sent packet to {phoneNumber}");
+}
+
+public interface ISmsGateway
+{
+    void SendText(string phone, string text);
+}
+
+// Indirection layer (also GoF Adapter): decouples our domain from the external SDK
+public class SmsGatewayProxy : ISmsGateway
+{
+    private readonly ExternalSmsProviderSdk _sdk = new();
+
+    public void SendText(string phone, string text)
+    {
+        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(text);
+        _sdk.TransmitPacket(phone, bytes);
+    }
+}
+</code></pre>
+
+        <blockquote>
+            <b>Зв'язок із GoF:</b> Патерни <b>Adapter</b>, <b>Facade</b>, <b>Mediator</b> та <b>Proxy</b> є класичними реалізаціями принципу GRASP Indirection.
+        </blockquote>
+    </article>
+
+    <!-- ======================================================== -->
+    <!-- GRASP 9: PROTECTED VARIATIONS                            -->
+    <!-- ======================================================== -->
+    <article class="pattern-card" id="g9">
+        <div class="pattern-header">
+            <div>
+                <h3 class="pattern-title">9. Protected Variations (Захист від змін)*</h3>
+                <span class="badge badge-arch">GRASP • Стійкість архітектури</span>
+            </div>
+            <a href="#toc" class="top-link">↑ До змісту</a>
+        </div>
+
+        <h4>1. Проблема та суть</h4>
+        <blockquote>
+            <b>Питання:</b> Як спроєктувати систему так, щоб зміни або нестабільність у зовнішніх сервісах чи правилах не викликали хвилю правок по всьому коду?<br/>
+            <b>Рішення:</b> Виявити точки потенційних змін (Points of Variation) та <b>інкапсулювати їх за стабільним інтерфейсом</b>.
+        </blockquote>
+
+        <h4>2. Реалізація на C#</h4>
+        <pre><code>using System;
+
+// 1. Stable interface protecting the system from changes in currency rate providers
+public interface ICurrencyRateProvider
+{
+    decimal GetRateToUah(string currencyCode);
+}
+
+// Variation 1: Live National Bank API
+public class NbuApiRateProvider : ICurrencyRateProvider
+{
+    public decimal GetRateToUah(string currencyCode) =&gt; currencyCode == "USD" ? 41.50m : 1m;
+}
+
+// Variation 2: Static fallback rates from config
+public class StaticConfigRateProvider : ICurrencyRateProvider
+{
+    public decimal GetRateToUah(string currencyCode) =&gt; currencyCode == "USD" ? 41.00m : 1m;
+}
+
+// Protected client code: immune to external API changes, formats (XML/JSON), or endpoints
+public class PriceConverter
+{
+    private readonly ICurrencyRateProvider _rateProvider;
+
+    public PriceConverter(ICurrencyRateProvider rateProvider) =&gt; _rateProvider = rateProvider;
+
+    public decimal ConvertUsdToUah(decimal usdAmount) =&gt; usdAmount * _rateProvider.GetRateToUah("USD");
+}
+
+class Program
+{
+    static void Main()
+    {
+        var converter = new PriceConverter(new NbuApiRateProvider());
+        Console.WriteLine($"100 USD in UAH: {converter.ConvertUsdToUah(100m):C}");
+    }
+}
+</code></pre>
+
+        <div class="code-analysis">
+            <h5>🔍 Детальний розбір: як Protected Variations поєднує SOLID та GoF</h5>
+            <p>Якщо НБУ завтра змінить адресу API, перейде з JSON на XML або запровадить авторизацію за ключем — клас <code>PriceConverter</code> і вся решта бізнес-логіки <b>залишаться неторканими</b>. Зміниться лише реалізація <code>NbuApiRateProvider</code> за межами стабільного контракту <code>ICurrencyRateProvider</code>.</p>
+            <div class="diagram-box">PriceConverter (Стабільне ядро додатку)
+      │ звертається до незмінного контракту
+      ▼
+ICurrencyRateProvider (Щит — Point of Variation)
+      ▲
+   ┌──┴───────────────────────────┐
+   │                              │
+NbuApiRateProvider          StaticConfigRateProvider
+(Нестабільна зовнішня деталь) (Альтернатива для офлайну/тестів)</div>
+            <p>Фактично, <b>Protected Variations</b> — це корінний принцип, з якого виросли <i>Open/Closed Principle (OCP)</i>, <i>Liskov Substitution (LSP)</i>, <i>Dependency Inversion (DIP)</i> та більшість поведінкових і структурних патернів GoF.</p>
+        </div>
+
+        <div class="interview-box">
+            <h5>Підсумкові питання на співбесіді по GRASP vs SOLID vs GoF:</h5>
+            <div class="qa-item">
+                <span class="qa-question">П: Чим GRASP відрізняється від патернів GoF та принципів SOLID?</span>
+                <p class="qa-answer">В: <b>GRASP</b> дає відповідь на базове питання <i>«Хто за що відповідає?»</i> на етапі проєктування класів. <b>SOLID</b> формулює критерії якості архітектури та перевірки залежностей (чистий код, легке розширення). <b>GoF</b> надає конкретні готові шаблони структури класів для вирішення типових задач (як саме реалізувати Polymorphism, Indirection або Protected Variations).</p>
+            </div>
+        </div>
+    </article>
+
+</div>
+
+</body>
+</html>
